@@ -1,0 +1,34 @@
+# бинарники
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# тестовые бинарники и покрытие
+*.test
+*.out
+
+# секреты
+.env
+*.env
+
+# загруженные файлы
+uploads/
+
+# go workspace
+go.work
+go.work.sum
+
+# vendoring
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ОС
+.DS_Store
+Thumbs.db
