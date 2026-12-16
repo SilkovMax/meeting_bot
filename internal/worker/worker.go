@@ -3,11 +3,14 @@ package worker
 import (
 	"context"
 	"log/slog"
+	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"meeting-bot/internal/model"
 	"meeting-bot/internal/provider"
+	"meeting-bot/internal/service"
 )
 
 // Store - contract DB what worker need from database
@@ -29,6 +32,7 @@ type Pool struct {
 	workers int
 	timeout time.Duration
 	wg      sync.WaitGroup
+	stopped atomic.Bool
 }
 
 // NewPool creates worker pool with 100 tasks
@@ -43,8 +47,16 @@ func NewPool(db Store, speech provider.SpeechClient, llm provider.LLMClient, wor
 	}
 }
 
-func (p *Pool) Enqueue(taskID int64) {
-	p.jobs <- taskID
+func (p *Pool) Enqueue(taskID int64) error {
+	if p.stopped.Load() {
+		return service.ErrQueueFull
+	}
+	select {
+	case p.jobs <- taskID:
+		return nil
+	default:
+		return service.ErrQueueFull
+	}
 }
 
 // Start workers
@@ -72,6 +84,7 @@ func (p *Pool) Start(ctx context.Context) error {
 // Wait all workers
 func (p *Pool) Wait() {
 	p.wg.Wait()
+	p.stopped.Store(true)
 }
 
 func (p *Pool) worker(ctx context.Context) {
@@ -112,7 +125,7 @@ func (p *Pool) process(ctx context.Context, taskID int64) {
 		return
 	}
 	if err := p.db.SaveTranscript(taskCtx, taskID, transcript); err != nil {
-		slog.Error("save transcript failed", "task", taskID, "error", err)
+		p.fail(ctx, taskID, "save transcript: "+err.Error())
 		return
 	}
 
@@ -131,6 +144,10 @@ func (p *Pool) process(ctx context.Context, taskID int64) {
 		return
 	}
 	slog.Info("task completed", "task", taskID)
+
+	if err := os.Remove(meeting.FileName); err != nil {
+		slog.Error("remove file failed", "file", meeting.FileName, "error", err)
+	}
 }
 
 func (p *Pool) fail(ctx context.Context, taskID int64, msg string) {

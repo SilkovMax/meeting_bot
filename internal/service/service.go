@@ -19,11 +19,12 @@ var (
 	ErrUnsupportedFormat = errors.New("unsupported file format")
 	ErrNotReady          = errors.New("result not ready yet")
 	ErrNotFailed         = errors.New("task is not failed")
+	ErrQueueFull         = errors.New("queue is full, try again later")
 )
 
 // Queue accepts tasks for background processing
 type Queue interface {
-	Enqueue(taskID int64)
+	Enqueue(taskID int64) error
 }
 
 // Store is what service needs from database
@@ -80,7 +81,9 @@ func (s *Service) LoadMeeting(ctx context.Context, userID int64, filePath string
 	}
 
 	// task is in db, enqueue it for background processing
-	s.queue.Enqueue(taskID)
+	if err := s.queue.Enqueue(taskID); err != nil {
+		return meetingID, err
+	}
 	return meetingID, nil
 }
 
@@ -146,6 +149,5 @@ func (s *Service) Retry(ctx context.Context, userID int64, meetingID int64) erro
 	if err := s.db.ResetTask(ctx, task.ID); err != nil {
 		return fmt.Errorf("reset task: %w", err)
 	}
-	s.queue.Enqueue(task.ID)
-	return nil
+	return s.queue.Enqueue(task.ID)
 }

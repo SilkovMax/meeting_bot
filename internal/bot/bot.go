@@ -292,8 +292,9 @@ func parseID(arg string) (int64, error) {
 }
 
 func truncate(s string) string {
-	if len(s) > 4000 {
-		return s[:4000] + "..."
+	r := []rune(s)
+	if len(r) > 4000 {
+		return string(r[:4000]) + "..."
 	}
 	return s
 }
@@ -310,6 +311,8 @@ func errText(err error) string {
 		return "not ready yet"
 	case errors.Is(err, service.ErrNotFailed):
 		return "task is not failed"
+	case errors.Is(err, service.ErrQueueFull):
+		return "queue is full, try again later"
 	default:
 		return "error: " + err.Error()
 	}

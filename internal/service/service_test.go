@@ -111,8 +111,9 @@ type fakeQueue struct {
 	ids []int64
 }
 
-func (q *fakeQueue) Enqueue(taskID int64) {
+func (q *fakeQueue) Enqueue(taskID int64) error{
 	q.ids = append(q.ids, taskID)
+	return nil
 }
 
 // newTestService builds service with fakes

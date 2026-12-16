@@ -14,7 +14,7 @@ import (
 // noopQueue does nothing, integration tests focus on db not workers
 type noopQueue struct{}
 
-func (noopQueue) Enqueue(taskID int64) {}
+func (noopQueue) Enqueue(taskID int64) error{return nil}
 
 func setupDB(t *testing.T) *repository.DB {
 	t.Helper()
