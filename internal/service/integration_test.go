@@ -14,7 +14,7 @@ import (
 // noopQueue does nothing, integration tests focus on db not workers
 type noopQueue struct{}
 
-func (noopQueue) Enqueue(taskID int64) error{return nil}
+func (noopQueue) Enqueue(taskID int64) error { return nil }
 
 func setupDB(t *testing.T) *repository.DB {
 	t.Helper()
@@ -97,8 +97,9 @@ func TestIntegration_Search(t *testing.T) {
 	path := tempFile(t, "test.mp3")
 	meetingID, _ := svc.LoadMeeting(ctx, u.ID, path)
 	task, _ := db.GetTaskByMeetingID(ctx, meetingID)
-	db.SaveTranscript(ctx, task.ID, "we decided to release on friday and review the budget")
-
+	if err := db.SaveTranscript(ctx, task.ID, "we decided to release on friday and review the budget"); err != nil {
+		t.Fatal(err)
+	}
 	found, err := svc.Find(ctx, u.ID, "budget")
 	if err != nil {
 		t.Fatal("find:", err)
@@ -163,7 +164,9 @@ func TestIntegration_RetryResetsFailed(t *testing.T) {
 	path := tempFile(t, "test.mp3")
 	meetingID, _ := svc.LoadMeeting(ctx, u.ID, path)
 	task, _ := db.GetTaskByMeetingID(ctx, meetingID)
-	db.SaveError(ctx, task.ID, "some error")
+	if err := db.SaveError(ctx, task.ID, "some error"); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := svc.Retry(ctx, u.ID, meetingID); err != nil {
 		t.Fatal("retry:", err)

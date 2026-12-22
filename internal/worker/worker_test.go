@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"meeting-bot/internal/model"
 	"meeting-bot/internal/provider"
+	"meeting-bot/internal/service"
 )
 
 //unit-tests worker-pool on fake data not DB
@@ -153,7 +155,9 @@ func TestWorker_CompletesTask(t *testing.T) {
 		t.Fatal("start:", err)
 	}
 	store.addTask(1, 10)
-	pool.Enqueue(1)
+	if err := pool.Enqueue(1); err != nil {
+		t.Fatal("enqueue:", err)
+	}
 
 	waitFor(t, store, 1, model.StatusCompleted)
 	cancel()
@@ -172,9 +176,13 @@ func TestWorker_SpeechError_Failed(t *testing.T) {
 	pool := NewPool(store, speech, llm, 1, time.Second)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pool.Start(ctx)
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
+	}
 	store.addTask(1, 10)
-	pool.Enqueue(1)
+	if err := pool.Enqueue(1); err != nil {
+		t.Fatal("enqueue:", err)
+	}
 
 	waitFor(t, store, 1, model.StatusFailed)
 	cancel()
@@ -193,10 +201,13 @@ func TestWorker_ConcurrencyLimit(t *testing.T) {
 	pool := NewPool(store, speech, llm, workers, 2*time.Second)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pool.Start(ctx)
+
 	for i := int64(1); i <= 6; i++ {
 		store.addTask(i, i*10)
-		pool.Enqueue(i)
+	}
+	// recovery picks up the 6 created tasks and enqueues them
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
 	}
 	for i := int64(1); i <= 6; i++ {
 		waitFor(t, store, i, model.StatusCompleted)
@@ -221,9 +232,13 @@ func TestWorker_CancelStops(t *testing.T) {
 	llm := &provider.MockLLM{Delay: 0}
 	pool := NewPool(store, speech, llm, 1, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
-	pool.Start(ctx)
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
+	}
 	store.addTask(1, 10)
-	pool.Enqueue(1)
+	if err := pool.Enqueue(1); err != nil {
+		t.Fatal("enqueue:", err)
+	}
 
 	waitFor(t, store, 1, model.StatusProcessing)
 	cancel()
@@ -238,5 +253,33 @@ func TestWorker_CancelStops(t *testing.T) {
 		// workers stopped, no leak
 	case <-time.After(2 * time.Second):
 		t.Fatal("workers did not stop after cancel")
+	}
+}
+
+func TestEnqueue_QueueFull(t *testing.T) {
+	store := newFakeStore()
+	pool := NewPool(store, &provider.MockSpeech{}, &provider.MockLLM{}, 1, time.Second)
+	// do not Start: nobody drains the queue, buffer stays full
+	for i := 0; i < 100; i++ {
+		if err := pool.Enqueue(int64(i)); err != nil {
+			t.Fatalf("enqueue %d should succeed: %v", i, err)
+		}
+	}
+	if err := pool.Enqueue(999); !errors.Is(err, service.ErrQueueFull) {
+		t.Fatalf("want ErrQueueFull when buffer full, got %v", err)
+	}
+}
+
+func TestEnqueue_AfterShutdown(t *testing.T) {
+	store := newFakeStore()
+	pool := NewPool(store, &provider.MockSpeech{}, &provider.MockLLM{}, 1, time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
+	}
+	cancel()
+	pool.Wait() // sets stopped
+	if err := pool.Enqueue(1); !errors.Is(err, service.ErrQueueFull) {
+		t.Fatalf("want ErrQueueFull after shutdown, got %v", err)
 	}
 }

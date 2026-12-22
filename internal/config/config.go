@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -10,6 +11,7 @@ import (
 type Config struct {
 	DatabaseURL string
 	BotToken    string
+	Provider    string // mock/real
 	Workers     int
 	TaskTimeout time.Duration
 	MockDelay   time.Duration
@@ -21,6 +23,7 @@ func Load() Config {
 	return Config{
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		BotToken:    os.Getenv("TG_BOT_TOKEN"),
+		Provider:    getenv("PROVIDER", "mock", func(v string) (string, error) { return strings.ToLower(v), nil }),
 		Workers:     getenv("WORKERS", 2, strconv.Atoi),
 		TaskTimeout: getenv("TASK_TIMEOUT", 60*time.Second, time.ParseDuration),
 		MockDelay:   getenv("MOCK_DELAY", 2*time.Second, time.ParseDuration),
