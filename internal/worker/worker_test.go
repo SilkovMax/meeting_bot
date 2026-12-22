@@ -2,12 +2,11 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-	"errors"
-
 
 	"meeting-bot/internal/model"
 	"meeting-bot/internal/provider"
@@ -156,7 +155,9 @@ func TestWorker_CompletesTask(t *testing.T) {
 		t.Fatal("start:", err)
 	}
 	store.addTask(1, 10)
-	pool.Enqueue(1)
+	if err := pool.Enqueue(1); err != nil {
+		t.Fatal("enqueue:", err)
+	}
 
 	waitFor(t, store, 1, model.StatusCompleted)
 	cancel()
@@ -175,9 +176,13 @@ func TestWorker_SpeechError_Failed(t *testing.T) {
 	pool := NewPool(store, speech, llm, 1, time.Second)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pool.Start(ctx)
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
+	}
 	store.addTask(1, 10)
-	pool.Enqueue(1)
+	if err := pool.Enqueue(1); err != nil {
+		t.Fatal("enqueue:", err)
+	}
 
 	waitFor(t, store, 1, model.StatusFailed)
 	cancel()
@@ -196,10 +201,13 @@ func TestWorker_ConcurrencyLimit(t *testing.T) {
 	pool := NewPool(store, speech, llm, workers, 2*time.Second)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pool.Start(ctx)
+
 	for i := int64(1); i <= 6; i++ {
 		store.addTask(i, i*10)
-		pool.Enqueue(i)
+	}
+	// recovery picks up the 6 created tasks and enqueues them
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
 	}
 	for i := int64(1); i <= 6; i++ {
 		waitFor(t, store, i, model.StatusCompleted)
@@ -224,9 +232,13 @@ func TestWorker_CancelStops(t *testing.T) {
 	llm := &provider.MockLLM{Delay: 0}
 	pool := NewPool(store, speech, llm, 1, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
-	pool.Start(ctx)
+	if err := pool.Start(ctx); err != nil {
+		t.Fatal("start:", err)
+	}
 	store.addTask(1, 10)
-	pool.Enqueue(1)
+	if err := pool.Enqueue(1); err != nil {
+		t.Fatal("enqueue:", err)
+	}
 
 	waitFor(t, store, 1, model.StatusProcessing)
 	cancel()
